@@ -1,49 +1,88 @@
 # Takeout Platform
 
-这是一个从零开始构建的 Java 外卖业务项目，目标不是简单复刻教程，而是做成能写进简历、能讲清楚设计取舍、能逐步扩展到高并发和微服务的完整项目。
+一个采用模块化单体架构的 Java 外卖业务项目，目标是完成可运行、可测试、可部署，并能逐步演进到高并发与微服务的完整后端系统。
 
-## 当前定位
+## 当前能力
 
-第一阶段采用模块化单体架构：
+- Maven 多模块：`takeout-common`、`takeout-model`、`takeout-server`
+- 统一 API 响应、业务异常和参数校验
+- MySQL 8.4、MyBatis-Plus、Flyway 数据库迁移
+- BCrypt 密码存储与数据库管理员账号
+- Spring Security 无状态认证
+- HMAC-SHA256 JWT 签发、验签和角色授权
+- 管理员登录与员工 CRUD、密码重置
+- Actuator 健康检查和 OpenAPI/Swagger UI
+- H2 + MockMvc 集成测试
 
-- `takeout-common`：统一返回、异常、错误码等通用能力。
-- `takeout-model`：接口 DTO、VO 和后续实体模型。
-- `takeout-server`：Spring Boot 启动模块、Controller、Service、配置。
+## 环境要求
 
-等基础业务闭环稳定后，再按业务边界拆成用户、商品、订单、支付、通知等微服务。
+- Java 21+
+- Maven 3.9+
+- Docker Desktop（本地 MySQL、Redis）
 
-## 技术路线
+## 本地启动
 
-基础版会覆盖：
-
-- Java 21、Maven 多模块、Spring Boot 3
-- REST API、参数校验、统一异常处理、OpenAPI 文档
-- MySQL、MyBatis-Plus、Redis、JWT、RBAC 权限
-- Docker Compose 本地环境、Nginx、Linux 部署
-
-进阶版会覆盖：
-
-- Redis 缓存设计、缓存穿透/击穿/雪崩处理
-- 分布式锁、接口幂等、防重复下单
-- RabbitMQ 异步订单、消息可靠性、补偿机制
-- 秒杀/高并发下单、库存扣减、限流与降级
-- Spring Cloud Gateway、Nacos、OpenFeign、Sentinel、Seata
-- CI/CD、日志追踪、监控指标、压测报告
-
-## 快速启动
+复制本地环境变量模板：
 
 ```powershell
-mvn test
+Copy-Item .env.example .env
+```
+
+`.env` 只用于本地开发且已被 Git 忽略。首次使用时至少应修改 `JWT_SECRET` 和管理员初始密码。
+
+启动基础设施：
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.yml up -d
+docker compose --env-file .env -f deploy/docker-compose.yml ps
+```
+
+启动应用：
+
+```powershell
+mvn -B install
 mvn -pl takeout-server spring-boot:run
 ```
 
-启动后访问：
+应用启动时，Flyway 会自动执行数据库迁移。若数据库中不存在初始管理员，应用会使用以下环境变量创建一个：
 
-- 健康检查：`GET http://localhost:8080/api/health`
-- Swagger UI：`http://localhost:8080/swagger-ui.html`
-- 管理端登录：`POST http://localhost:8080/api/admin/auth/login`
+```text
+BOOTSTRAP_ADMIN_USERNAME
+BOOTSTRAP_ADMIN_PASSWORD
+BOOTSTRAP_ADMIN_DISPLAY_NAME
+```
 
-演示登录请求：
+## 测试
+
+测试使用 H2 的 MySQL 兼容模式，不要求本机 MySQL 正在运行：
+
+```powershell
+mvn -B clean test
+```
+
+## 核心接口
+
+公开接口：
+
+```text
+GET  /api/health
+POST /api/admin/auth/login
+```
+
+需要 `ADMIN` 角色的 Bearer JWT：
+
+```text
+GET    /api/admin/employees
+GET    /api/admin/employees/{id}
+POST   /api/admin/employees
+PUT    /api/admin/employees/{id}
+PUT    /api/admin/employees/{id}/password
+DELETE /api/admin/employees/{id}
+```
+
+Swagger UI：`http://localhost:8080/swagger-ui.html`
+
+登录示例：
 
 ```json
 {
@@ -52,13 +91,21 @@ mvn -pl takeout-server spring-boot:run
 }
 ```
 
-## 学习方式
+拿到 `accessToken` 后，请使用请求头：
 
-每个阶段都保留三类产物：
+```text
+Authorization: Bearer <accessToken>
+```
 
-- 可运行代码：接口、数据库、缓存、消息队列、测试。
-- 设计说明：为什么这样拆模块，为什么这样建表，为什么需要缓存/MQ/限流。
-- 简历表达：项目亮点、难点、指标、可讲述的问题和答案。
+## 项目结构
 
-路线图见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+```text
+takeout-platform
+├── takeout-common   统一响应、错误码、业务异常
+├── takeout-model    Entity、DTO、VO、枚举
+├── takeout-server   Controller、Service、Mapper、安全与配置
+├── deploy           Docker Compose 本地基础设施
+└── docs             架构和项目路线图
+```
 
+后续开发计划见 [docs/ROADMAP.md](docs/ROADMAP.md)。

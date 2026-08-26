@@ -43,6 +43,26 @@ takeout-platform
 - 全局异常处理
 - 后续数据库 Mapper、Redis、MQ 配置
 
+## 当前管理端认证链路
+
+```text
+登录请求
+  -> AdminAuthController
+  -> AdminAuthService 查询 admin_user
+  -> BCrypt 校验密码
+  -> TokenService 签发 JWT
+
+受保护请求
+  -> Spring Security 校验 JWT 签名、签发方和过期时间
+  -> 将 roles claim 转换为 ROLE_* 权限
+  -> @PreAuthorize 执行业务角色校验
+  -> Controller -> Service -> MyBatis-Plus -> MySQL
+```
+
+服务端不保存登录 Session，JWT 中只放用户 ID、用户名和角色，不放密码等敏感信息。员工被禁用后，已签发 Token 会在过期前继续有效；后续 Redis 阶段会增加 Token 版本或黑名单，实现主动失效。
+
+数据库结构使用 Flyway 版本化管理。Docker Compose 只负责启动 MySQL 和 Redis，不再通过容器初始化目录执行一次性 SQL。
+
 ## 后续微服务拆分方向
 
 当单体项目完成订单主链路后，可以按下面边界拆分：
@@ -54,4 +74,3 @@ takeout-platform
 - `takeout-order-service`：购物车、订单、订单状态机
 - `takeout-pay-service`：支付单、退款单、支付回调
 - `takeout-notification-service`：WebSocket、短信、站内消息
-

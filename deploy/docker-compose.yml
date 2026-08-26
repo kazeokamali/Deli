@@ -1,30 +1,37 @@
 services:
   mysql:
-    image: mysql:8.4
+    image: mysql:8.0
     container_name: takeout-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: takeout
-      MYSQL_USER: takeout
-      MYSQL_PASSWORD: takeout
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-takeout}
+      MYSQL_USER: ${MYSQL_USER:-takeout}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-takeout}
+      TZ: Asia/Shanghai
     ports:
-      - "3306:3306"
+      - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./mysql/init:/docker-entrypoint-initdb.d
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
 
   redis:
     image: redis:7.4
     container_name: takeout-redis
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
+    restart: unless-stopped
 
 volumes:
   mysql-data:
   redis-data:
-
