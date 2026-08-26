@@ -1,0 +1,10 @@
+target/
+*.class
+*.log
+
+.idea/
+*.iml
+.vscode/
+
+# Local learning notes are not part of the product repository.
+lesson/
