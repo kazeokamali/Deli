@@ -1,0 +1,16 @@
+target/
+*.class
+*.log
+
+.idea/
+*.iml
+.vscode/
+
+.env
+*.local
+
+logs/
+data/
+
+# Personal learning workspace; not part of the production project.
+custom_1/
