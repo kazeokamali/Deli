@@ -63,6 +63,31 @@ takeout-platform
 
 数据库结构使用 Flyway 版本化管理。Docker Compose 只负责启动 MySQL 和 Redis，不再通过容器初始化目录执行一次性 SQL。
 
+## 分类与菜品目录
+
+目录模块区分管理端模型与用户端展示模型。管理端可以查看启停状态和审计时间，公开接口只返回用户点餐所需字段。
+
+```text
+管理端请求
+  -> AdminCategoryController / AdminDishController
+  -> CategoryService / DishService 执行业务约束
+  -> MyBatis-Plus Mapper
+  -> MySQL
+
+用户端请求
+  -> CatalogController
+  -> 只查询 enabled = true 的分类和菜品
+```
+
+当前核心约束：
+
+- 菜品只能属于 `DISH` 类型分类
+- 启用菜品时，所属分类必须启用
+- 分类中仍有启用菜品时不能停用分类
+- 分类被任何菜品引用时不能删除或改成套餐分类
+- 菜品名称唯一，金额使用 `BigDecimal` 和数据库 `DECIMAL(10, 2)`
+- 列表分页由 MyBatis-Plus 分页拦截器在数据库层完成
+
 ## 后续微服务拆分方向
 
 当单体项目完成订单主链路后，可以按下面边界拆分：

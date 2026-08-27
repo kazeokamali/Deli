@@ -6,11 +6,13 @@
 
 - Maven 多模块：`takeout-common`、`takeout-model`、`takeout-server`
 - 统一 API 响应、业务异常和参数校验
-- MySQL 8.4、MyBatis-Plus、Flyway 数据库迁移
+- MySQL 8.0、MyBatis-Plus、Flyway 数据库迁移
 - BCrypt 密码存储与数据库管理员账号
 - Spring Security 无状态认证
 - HMAC-SHA256 JWT 签发、验签和角色授权
 - 管理员登录与员工 CRUD、密码重置
+- 分类与菜品管理、分页筛选、启停和引用约束
+- 用户端可售分类与菜品查询
 - Actuator 健康检查和 OpenAPI/Swagger UI
 - H2 + MockMvc 集成测试
 
@@ -67,6 +69,8 @@ mvn -B clean test
 ```text
 GET  /api/health
 POST /api/admin/auth/login
+GET  /api/catalog/categories
+GET  /api/catalog/dishes?categoryId={categoryId}
 ```
 
 需要 `ADMIN` 角色的 Bearer JWT：
@@ -78,6 +82,20 @@ POST   /api/admin/employees
 PUT    /api/admin/employees/{id}
 PUT    /api/admin/employees/{id}/password
 DELETE /api/admin/employees/{id}
+
+GET    /api/admin/categories
+GET    /api/admin/categories/{id}
+POST   /api/admin/categories
+PUT    /api/admin/categories/{id}
+PUT    /api/admin/categories/{id}/status
+DELETE /api/admin/categories/{id}
+
+GET    /api/admin/dishes?page=1&size=10
+GET    /api/admin/dishes/{id}
+POST   /api/admin/dishes
+PUT    /api/admin/dishes/{id}
+PUT    /api/admin/dishes/{id}/status
+DELETE /api/admin/dishes/{id}
 ```
 
 Swagger UI：`http://localhost:8080/swagger-ui.html`
