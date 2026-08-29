@@ -63,20 +63,20 @@ takeout-platform
 
 数据库结构使用 Flyway 版本化管理。Docker Compose 只负责启动 MySQL 和 Redis，不再通过容器初始化目录执行一次性 SQL。
 
-## 分类与菜品目录
+## 商品目录
 
-目录模块区分管理端模型与用户端展示模型。管理端可以查看启停状态和审计时间，公开接口只返回用户点餐所需字段。
+目录模块包含分类、菜品和套餐，并区分管理端模型与用户端展示模型。管理端可以查看启停状态和审计时间，公开接口只返回用户点餐所需字段。
 
 ```text
 管理端请求
-  -> AdminCategoryController / AdminDishController
-  -> CategoryService / DishService 执行业务约束
+  -> AdminCategoryController / AdminDishController / AdminSetMealController
+  -> CategoryService / DishService / SetMealService 执行业务约束
   -> MyBatis-Plus Mapper
   -> MySQL
 
 用户端请求
   -> CatalogController
-  -> 只查询 enabled = true 的分类和菜品
+  -> 只查询 enabled = true 的分类、菜品和套餐
 ```
 
 当前核心约束：
@@ -85,8 +85,29 @@ takeout-platform
 - 启用菜品时，所属分类必须启用
 - 分类中仍有启用菜品时不能停用分类
 - 分类被任何菜品引用时不能删除或改成套餐分类
+- 套餐只能属于 `SET_MEAL` 类型分类，并且必须包含至少一个菜品
+- 启用套餐只能引用启用菜品，套餐明细中的菜品不能重复
+- 启用套餐引用的菜品不能停用；任何套餐引用的菜品不能删除
+- 套餐分类中仍有启用套餐时不能停用，被套餐引用时不能删除或改变类型
 - 菜品名称唯一，金额使用 `BigDecimal` 和数据库 `DECIMAL(10, 2)`
 - 列表分页由 MyBatis-Plus 分页拦截器在数据库层完成
+
+套餐和菜品通过 `set_meal_dish` 中间表建立多对多关系。创建和更新套餐时，套餐主表与全部明细在同一个 Spring 事务中提交；任一步失败都会整体回滚。列表响应会批量加载分类和明细，避免逐条查询产生 N+1 问题。
+
+## 图片存储
+
+管理端通过 `POST /api/admin/files/images` 上传图片。当前实现流程如下：
+
+```text
+Multipart 请求
+  -> Spring Security 校验 ADMIN 角色
+  -> LocalFileStorageService 校验大小、MIME 和文件头
+  -> 按 yyyy/MM/dd/UUID.ext 写入本地目录
+  -> 返回 objectName 和公开 URL
+  -> WebMvc 资源映射通过 /uploads/** 提供只读访问
+```
+
+Controller 只依赖 `FileStorageService`，没有感知本地磁盘路径。后续接入 MinIO、阿里云 OSS 或 Amazon S3 时，可以新增接口实现并通过配置切换，而不用修改上传接口和商品业务。
 
 ## 后续微服务拆分方向
 

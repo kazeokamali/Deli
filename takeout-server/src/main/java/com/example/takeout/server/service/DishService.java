@@ -13,8 +13,12 @@ import com.example.takeout.model.catalog.Dish;
 import com.example.takeout.model.catalog.DishCreateRequest;
 import com.example.takeout.model.catalog.DishResponse;
 import com.example.takeout.model.catalog.DishUpdateRequest;
+import com.example.takeout.model.catalog.SetMeal;
+import com.example.takeout.model.catalog.SetMealDish;
 import com.example.takeout.server.mapper.CategoryMapper;
 import com.example.takeout.server.mapper.DishMapper;
+import com.example.takeout.server.mapper.SetMealDishMapper;
+import com.example.takeout.server.mapper.SetMealMapper;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -33,15 +37,21 @@ public class DishService {
     private final DishMapper dishMapper;
     private final CategoryMapper categoryMapper;
     private final CategoryService categoryService;
+    private final SetMealDishMapper setMealDishMapper;
+    private final SetMealMapper setMealMapper;
 
     public DishService(
             DishMapper dishMapper,
             CategoryMapper categoryMapper,
-            CategoryService categoryService
+            CategoryService categoryService,
+            SetMealDishMapper setMealDishMapper,
+            SetMealMapper setMealMapper
     ) {
         this.dishMapper = dishMapper;
         this.categoryMapper = categoryMapper;
         this.categoryService = categoryService;
+        this.setMealDishMapper = setMealDishMapper;
+        this.setMealMapper = setMealMapper;
     }
 
     public PageResponse<DishResponse> findPage(
@@ -126,6 +136,9 @@ public class DishService {
     @Transactional
     public DishResponse update(long id, DishUpdateRequest request) {
         Dish dish = requireDish(id);
+        if (!request.enabled()) {
+            ensureNotUsedByEnabledSetMeal(id);
+        }
         Category category = categoryService.requireDishCategory(
                 request.categoryId(),
                 request.enabled()
@@ -151,6 +164,9 @@ public class DishService {
     @Transactional
     public DishResponse changeStatus(long id, boolean enabled) {
         Dish dish = requireDish(id);
+        if (!enabled) {
+            ensureNotUsedByEnabledSetMeal(id);
+        }
         Category category = categoryService.requireDishCategory(dish.getCategoryId(), enabled);
         dish.setEnabled(enabled);
         dish.setUpdatedAt(LocalDateTime.now());
@@ -161,7 +177,30 @@ public class DishService {
     @Transactional
     public void delete(long id) {
         requireDish(id);
+        if (setMealDishMapper.selectCount(Wrappers.<SetMealDish>lambdaQuery()
+                .eq(SetMealDish::getDishId, id)) > 0) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "dish cannot be deleted while it is used by set meals"
+            );
+        }
         dishMapper.deleteById(id);
+    }
+
+    private void ensureNotUsedByEnabledSetMeal(long dishId) {
+        Set<Long> setMealIds = setMealDishMapper.selectList(Wrappers.<SetMealDish>lambdaQuery()
+                        .eq(SetMealDish::getDishId, dishId))
+                .stream()
+                .map(SetMealDish::getSetMealId)
+                .collect(Collectors.toSet());
+        if (!setMealIds.isEmpty() && setMealMapper.selectCount(Wrappers.<SetMeal>lambdaQuery()
+                .in(SetMeal::getId, setMealIds)
+                .eq(SetMeal::getEnabled, true)) > 0) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "dish cannot be disabled while it is used by enabled set meals"
+            );
+        }
     }
 
     private Dish requireDish(long id) {

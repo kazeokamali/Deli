@@ -28,14 +28,19 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties({JwtProperties.class, BootstrapAdminProperties.class})
+@EnableConfigurationProperties({
+        JwtProperties.class,
+        BootstrapAdminProperties.class,
+        StorageProperties.class
+})
 public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             RestAuthenticationEntryPoint authenticationEntryPoint,
-            RestAccessDeniedHandler accessDeniedHandler
+            RestAccessDeniedHandler accessDeniedHandler,
+            StorageProperties storageProperties
     ) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -44,6 +49,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/api/admin/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/catalog/**").permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                storageProperties.publicUrlPrefix() + "/**"
+                        ).permitAll()
                         .requestMatchers(
                                 "/api/health",
                                 "/actuator/health",

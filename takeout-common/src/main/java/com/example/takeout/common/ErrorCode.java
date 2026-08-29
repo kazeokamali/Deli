@@ -6,6 +6,7 @@ public enum ErrorCode {
     FORBIDDEN(40300, "forbidden"),
     NOT_FOUND(40400, "resource not found"),
     CONFLICT(40900, "resource conflict"),
+    PAYLOAD_TOO_LARGE(41300, "payload too large"),
     INTERNAL_ERROR(50000, "internal server error");
 
     private final int code;

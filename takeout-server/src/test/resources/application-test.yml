@@ -17,3 +17,7 @@ app:
     username: admin
     password: 123456
     display-name: Test Administrator
+  storage:
+    root: ${java.io.tmpdir}/takeout-test-uploads
+    public-url-prefix: /uploads
+    max-image-size: 5MB

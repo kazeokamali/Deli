@@ -11,6 +11,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 6MB
+      max-request-size: 6MB
 
 mybatis-plus:
   configuration:
@@ -25,6 +29,10 @@ app:
     username: ${BOOTSTRAP_ADMIN_USERNAME:admin}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:123456}
     display-name: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:System Administrator}
+  storage:
+    root: ${STORAGE_ROOT:./data/uploads}
+    public-url-prefix: ${STORAGE_PUBLIC_URL_PREFIX:/uploads}
+    max-image-size: ${STORAGE_MAX_IMAGE_SIZE:5MB}
 
 management:
   endpoints:

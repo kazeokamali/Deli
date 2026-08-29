@@ -11,8 +11,10 @@
 - Spring Security 无状态认证
 - HMAC-SHA256 JWT 签发、验签和角色授权
 - 管理员登录与员工 CRUD、密码重置
-- 分类与菜品管理、分页筛选、启停和引用约束
-- 用户端可售分类与菜品查询
+- 分类、菜品与套餐管理，支持分页筛选、启停和跨领域引用约束
+- 套餐与菜品的多对多明细管理和事务更新
+- JPEG、PNG、WebP 图片上传，本地存储和公开静态访问
+- 用户端可售分类、菜品与套餐查询
 - Actuator 健康检查和 OpenAPI/Swagger UI
 - H2 + MockMvc 集成测试
 
@@ -31,6 +33,10 @@ Copy-Item .env.example .env
 ```
 
 `.env` 只用于本地开发且已被 Git 忽略。首次使用时至少应修改 `JWT_SECRET` 和管理员初始密码。
+
+上传图片默认保存在 `./data/uploads`，并通过 `/uploads/**` 公开访问。可通过
+`STORAGE_ROOT`、`STORAGE_PUBLIC_URL_PREFIX` 和 `STORAGE_MAX_IMAGE_SIZE` 调整；业务层依赖
+`FileStorageService` 接口，后续可以替换成 MinIO 或云对象存储。
 
 启动基础设施：
 
@@ -71,6 +77,8 @@ GET  /api/health
 POST /api/admin/auth/login
 GET  /api/catalog/categories
 GET  /api/catalog/dishes?categoryId={categoryId}
+GET  /api/catalog/set-meals?categoryId={categoryId}
+GET  /uploads/{yyyy}/{MM}/{dd}/{filename}
 ```
 
 需要 `ADMIN` 角色的 Bearer JWT：
@@ -96,6 +104,15 @@ POST   /api/admin/dishes
 PUT    /api/admin/dishes/{id}
 PUT    /api/admin/dishes/{id}/status
 DELETE /api/admin/dishes/{id}
+
+GET    /api/admin/set-meals?page=1&size=10
+GET    /api/admin/set-meals/{id}
+POST   /api/admin/set-meals
+PUT    /api/admin/set-meals/{id}
+PUT    /api/admin/set-meals/{id}/status
+DELETE /api/admin/set-meals/{id}
+
+POST   /api/admin/files/images
 ```
 
 Swagger UI：`http://localhost:8080/swagger-ui.html`

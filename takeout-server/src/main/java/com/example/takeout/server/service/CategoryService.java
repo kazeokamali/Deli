@@ -11,8 +11,10 @@ import com.example.takeout.model.catalog.CategoryType;
 import com.example.takeout.model.catalog.CategoryUpdateRequest;
 import com.example.takeout.model.catalog.CatalogCategoryResponse;
 import com.example.takeout.model.catalog.Dish;
+import com.example.takeout.model.catalog.SetMeal;
 import com.example.takeout.server.mapper.CategoryMapper;
 import com.example.takeout.server.mapper.DishMapper;
+import com.example.takeout.server.mapper.SetMealMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.dao.DuplicateKeyException;
@@ -25,10 +27,16 @@ import org.springframework.util.StringUtils;
 public class CategoryService {
     private final CategoryMapper categoryMapper;
     private final DishMapper dishMapper;
+    private final SetMealMapper setMealMapper;
 
-    public CategoryService(CategoryMapper categoryMapper, DishMapper dishMapper) {
+    public CategoryService(
+            CategoryMapper categoryMapper,
+            DishMapper dishMapper,
+            SetMealMapper setMealMapper
+    ) {
         this.categoryMapper = categoryMapper;
         this.dishMapper = dishMapper;
+        this.setMealMapper = setMealMapper;
     }
 
     public List<CategoryResponse> findAll(CategoryType type, Boolean enabled, String name) {
@@ -116,6 +124,12 @@ public class CategoryService {
                     "category cannot be deleted while it contains dishes"
             );
         }
+        if (countSetMeals(id, null) > 0) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "category cannot be deleted while it contains set meals"
+            );
+        }
         categoryMapper.deleteById(id);
     }
 
@@ -123,6 +137,17 @@ public class CategoryService {
         Category category = requireCategory(id);
         if (category.getType() != CategoryType.DISH) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "category type must be DISH");
+        }
+        if (mustBeEnabled && !Boolean.TRUE.equals(category.getEnabled())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "category is disabled");
+        }
+        return category;
+    }
+
+    Category requireSetMealCategory(long id, boolean mustBeEnabled) {
+        Category category = requireCategory(id);
+        if (category.getType() != CategoryType.SET_MEAL) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "category type must be SET_MEAL");
         }
         if (mustBeEnabled && !Boolean.TRUE.equals(category.getEnabled())) {
             throw new BusinessException(ErrorCode.CONFLICT, "category is disabled");
@@ -169,12 +194,34 @@ public class CategoryService {
                     "category cannot be disabled while it contains enabled dishes"
             );
         }
+        if (category.getType() == CategoryType.SET_MEAL
+                && targetType != CategoryType.SET_MEAL
+                && countSetMeals(category.getId(), null) > 0) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "category type cannot change while it contains set meals"
+            );
+        }
+        if (Boolean.TRUE.equals(category.getEnabled())
+                && !targetEnabled
+                && countSetMeals(category.getId(), true) > 0) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "category cannot be disabled while it contains enabled set meals"
+            );
+        }
     }
 
     private long countDishes(long categoryId, Boolean enabled) {
         return dishMapper.selectCount(Wrappers.<Dish>lambdaQuery()
                 .eq(Dish::getCategoryId, categoryId)
                 .eq(enabled != null, Dish::getEnabled, enabled));
+    }
+
+    private long countSetMeals(long categoryId, Boolean enabled) {
+        return setMealMapper.selectCount(Wrappers.<SetMeal>lambdaQuery()
+                .eq(SetMeal::getCategoryId, categoryId)
+                .eq(enabled != null, SetMeal::getEnabled, enabled));
     }
 
     private String normalized(String value) {

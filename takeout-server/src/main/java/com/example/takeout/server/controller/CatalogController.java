@@ -4,8 +4,10 @@ import com.example.takeout.common.ApiResponse;
 import com.example.takeout.model.catalog.CategoryType;
 import com.example.takeout.model.catalog.CatalogCategoryResponse;
 import com.example.takeout.model.catalog.CatalogDishResponse;
+import com.example.takeout.model.catalog.CatalogSetMealResponse;
 import com.example.takeout.server.service.CategoryService;
 import com.example.takeout.server.service.DishService;
+import com.example.takeout.server.service.SetMealService;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.validation.annotation.Validated;
@@ -20,10 +22,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class CatalogController {
     private final CategoryService categoryService;
     private final DishService dishService;
+    private final SetMealService setMealService;
 
-    public CatalogController(CategoryService categoryService, DishService dishService) {
+    public CatalogController(
+            CategoryService categoryService,
+            DishService dishService,
+            SetMealService setMealService
+    ) {
         this.categoryService = categoryService;
         this.dishService = dishService;
+        this.setMealService = setMealService;
     }
 
     @GetMapping("/categories")
@@ -38,5 +46,12 @@ public class CatalogController {
             @RequestParam @Positive long categoryId
     ) {
         return ApiResponse.success(dishService.findPublic(categoryId));
+    }
+
+    @GetMapping("/set-meals")
+    public ApiResponse<List<CatalogSetMealResponse>> findSetMeals(
+            @RequestParam @Positive long categoryId
+    ) {
+        return ApiResponse.success(setMealService.findPublic(categoryId));
     }
 }
