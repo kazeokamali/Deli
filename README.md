@@ -15,6 +15,9 @@
 - 套餐与菜品的多对多明细管理和事务更新
 - JPEG、PNG、WebP 图片上传，本地存储和公开静态访问
 - 用户端可售分类、菜品与套餐查询
+- 普通用户注册登录，以及 `ADMIN`、`STAFF`、`USER` 角色隔离
+- 用户地址簿、默认地址切换和跨用户数据隔离
+- 购物车商品合并、数量修改、全选、金额汇总和清空
 - Actuator 健康检查和 OpenAPI/Swagger UI
 - H2 + MockMvc 集成测试
 
@@ -75,6 +78,8 @@ mvn -B clean test
 ```text
 GET  /api/health
 POST /api/admin/auth/login
+POST /api/user/auth/register
+POST /api/user/auth/login
 GET  /api/catalog/categories
 GET  /api/catalog/dishes?categoryId={categoryId}
 GET  /api/catalog/set-meals?categoryId={categoryId}
@@ -113,6 +118,24 @@ PUT    /api/admin/set-meals/{id}/status
 DELETE /api/admin/set-meals/{id}
 
 POST   /api/admin/files/images
+```
+
+需要 `USER` 角色的 Bearer JWT：
+
+```text
+GET    /api/user/addresses
+GET    /api/user/addresses/{id}
+POST   /api/user/addresses
+PUT    /api/user/addresses/{id}
+PUT    /api/user/addresses/{id}/default
+DELETE /api/user/addresses/{id}
+
+GET    /api/user/cart
+POST   /api/user/cart/items
+PUT    /api/user/cart/items/{id}
+PUT    /api/user/cart/selection
+DELETE /api/user/cart/items/{id}
+DELETE /api/user/cart
 ```
 
 Swagger UI：`http://localhost:8080/swagger-ui.html`

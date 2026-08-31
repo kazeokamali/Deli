@@ -2,6 +2,8 @@ package com.example.takeout.server.service;
 
 import com.example.takeout.model.admin.AdminUser;
 import com.example.takeout.model.auth.LoginResponse;
+import com.example.takeout.model.user.AppUser;
+import com.example.takeout.model.user.UserSessionResponse;
 import com.example.takeout.server.config.JwtProperties;
 import java.time.Instant;
 import java.util.List;
@@ -23,21 +25,11 @@ public class TokenService {
     }
 
     public LoginResponse createAdminSession(AdminUser user) {
-        Instant issuedAt = Instant.now();
-        Instant expiresAt = issuedAt.plus(jwtProperties.ttl());
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(jwtProperties.issuer())
-                .issuedAt(issuedAt)
-                .expiresAt(expiresAt)
-                .subject(user.getUsername())
-                .claim("uid", user.getId().toString())
-                .claim("roles", List.of(user.getRole().name()))
-                .build();
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-        String accessToken = jwtEncoder
-                .encode(JwtEncoderParameters.from(header, claims))
-                .getTokenValue();
-
+        String accessToken = createToken(
+                user.getId(),
+                user.getUsername(),
+                user.getRole().name()
+        );
         return new LoginResponse(
                 accessToken,
                 jwtProperties.ttl().toSeconds(),
@@ -45,5 +37,34 @@ public class TokenService {
                 user.getDisplayName(),
                 user.getRole()
         );
+    }
+
+    public UserSessionResponse createUserSession(AppUser user) {
+        String accessToken = createToken(user.getId(), user.getUsername(), "USER");
+        return new UserSessionResponse(
+                accessToken,
+                jwtProperties.ttl().toSeconds(),
+                user.getId(),
+                user.getUsername(),
+                user.getDisplayName(),
+                "USER"
+        );
+    }
+
+    private String createToken(long userId, String username, String role) {
+        Instant issuedAt = Instant.now();
+        Instant expiresAt = issuedAt.plus(jwtProperties.ttl());
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(jwtProperties.issuer())
+                .issuedAt(issuedAt)
+                .expiresAt(expiresAt)
+                .subject(username)
+                .claim("uid", Long.toString(userId))
+                .claim("roles", List.of(role))
+                .build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return jwtEncoder
+                .encode(JwtEncoderParameters.from(header, claims))
+                .getTokenValue();
     }
 }
