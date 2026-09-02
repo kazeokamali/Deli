@@ -18,6 +18,8 @@
 - 普通用户注册登录，以及 `ADMIN`、`STAFF`、`USER` 角色隔离
 - 用户地址簿、默认地址切换和跨用户数据隔离
 - 购物车商品合并、数量修改、全选、金额汇总和清空
+- 购物车结算、订单快照、模拟支付与退款、订单履约状态机
+- 订单分页筛选、用户数据隔离、购物车行锁与订单乐观锁
 - Actuator 健康检查和 OpenAPI/Swagger UI
 - H2 + MockMvc 集成测试
 
@@ -118,6 +120,14 @@ PUT    /api/admin/set-meals/{id}/status
 DELETE /api/admin/set-meals/{id}
 
 POST   /api/admin/files/images
+
+GET    /api/admin/orders?page=1&size=10
+GET    /api/admin/orders/{id}
+POST   /api/admin/orders/{id}/accept
+POST   /api/admin/orders/{id}/reject
+POST   /api/admin/orders/{id}/ready
+POST   /api/admin/orders/{id}/dispatch
+POST   /api/admin/orders/{id}/complete
 ```
 
 需要 `USER` 角色的 Bearer JWT：
@@ -136,6 +146,12 @@ PUT    /api/user/cart/items/{id}
 PUT    /api/user/cart/selection
 DELETE /api/user/cart/items/{id}
 DELETE /api/user/cart
+
+GET    /api/user/orders?page=1&size=10
+GET    /api/user/orders/{id}
+POST   /api/user/orders
+POST   /api/user/orders/{id}/pay
+POST   /api/user/orders/{id}/cancel
 ```
 
 Swagger UI：`http://localhost:8080/swagger-ui.html`

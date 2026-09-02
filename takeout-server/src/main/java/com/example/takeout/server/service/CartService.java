@@ -6,16 +6,10 @@ import com.example.takeout.common.ErrorCode;
 import com.example.takeout.model.cart.CartItem;
 import com.example.takeout.model.cart.CartItemAddRequest;
 import com.example.takeout.model.cart.CartItemResponse;
-import com.example.takeout.model.cart.CartItemType;
 import com.example.takeout.model.cart.CartItemUpdateRequest;
 import com.example.takeout.model.cart.CartResponse;
-import com.example.takeout.model.catalog.Category;
-import com.example.takeout.model.catalog.Dish;
-import com.example.takeout.model.catalog.SetMeal;
 import com.example.takeout.server.mapper.CartItemMapper;
-import com.example.takeout.server.mapper.CategoryMapper;
-import com.example.takeout.server.mapper.DishMapper;
-import com.example.takeout.server.mapper.SetMealMapper;
+import com.example.takeout.server.service.PurchasableProductService.ProductSnapshot;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,20 +24,14 @@ public class CartService {
     private static final int MAX_ITEM_QUANTITY = 99;
 
     private final CartItemMapper cartItemMapper;
-    private final DishMapper dishMapper;
-    private final SetMealMapper setMealMapper;
-    private final CategoryMapper categoryMapper;
+    private final PurchasableProductService purchasableProductService;
 
     public CartService(
             CartItemMapper cartItemMapper,
-            DishMapper dishMapper,
-            SetMealMapper setMealMapper,
-            CategoryMapper categoryMapper
+            PurchasableProductService purchasableProductService
     ) {
         this.cartItemMapper = cartItemMapper;
-        this.dishMapper = dishMapper;
-        this.setMealMapper = setMealMapper;
-        this.categoryMapper = categoryMapper;
+        this.purchasableProductService = purchasableProductService;
     }
 
     public CartResponse findCart(long userId) {
@@ -52,7 +40,10 @@ public class CartService {
 
     @Transactional
     public CartResponse addItem(long userId, CartItemAddRequest request) {
-        ProductSnapshot product = requireAvailableProduct(request.itemType(), request.itemId());
+        ProductSnapshot product = purchasableProductService.requireAvailable(
+                request.itemType(),
+                request.itemId()
+        );
         CartItem existing = cartItemMapper.selectOne(Wrappers.<CartItem>lambdaQuery()
                 .eq(CartItem::getUserId, userId)
                 .eq(CartItem::getItemType, request.itemType())
@@ -146,52 +137,6 @@ public class CartService {
         return item;
     }
 
-    private ProductSnapshot requireAvailableProduct(CartItemType type, long itemId) {
-        return switch (type) {
-            case DISH -> snapshotOf(requireAvailableDish(itemId));
-            case SET_MEAL -> snapshotOf(requireAvailableSetMeal(itemId));
-        };
-    }
-
-    private Dish requireAvailableDish(long id) {
-        Dish dish = dishMapper.selectById(id);
-        if (dish == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "dish not found");
-        }
-        requireEnabledCategory(dish.getCategoryId());
-        if (!Boolean.TRUE.equals(dish.getEnabled())) {
-            throw new BusinessException(ErrorCode.CONFLICT, "dish is unavailable");
-        }
-        return dish;
-    }
-
-    private SetMeal requireAvailableSetMeal(long id) {
-        SetMeal setMeal = setMealMapper.selectById(id);
-        if (setMeal == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "set meal not found");
-        }
-        requireEnabledCategory(setMeal.getCategoryId());
-        if (!Boolean.TRUE.equals(setMeal.getEnabled())) {
-            throw new BusinessException(ErrorCode.CONFLICT, "set meal is unavailable");
-        }
-        return setMeal;
-    }
-
-    private void requireEnabledCategory(long categoryId) {
-        Category category = categoryMapper.selectById(categoryId);
-        if (category == null || !Boolean.TRUE.equals(category.getEnabled())) {
-            throw new BusinessException(ErrorCode.CONFLICT, "product category is unavailable");
-        }
-    }
-
-    private ProductSnapshot snapshotOf(Dish dish) {
-        return new ProductSnapshot(dish.getName(), dish.getPrice(), dish.getImageUrl());
-    }
-
-    private ProductSnapshot snapshotOf(SetMeal setMeal) {
-        return new ProductSnapshot(setMeal.getName(), setMeal.getPrice(), setMeal.getImageUrl());
-    }
-
     private void applyProduct(CartItem item, ProductSnapshot product) {
         item.setItemName(product.name());
         item.setUnitPrice(product.price());
@@ -226,8 +171,5 @@ public class CartService {
                 item.getSelected(),
                 lineAmount
         );
-    }
-
-    private record ProductSnapshot(String name, BigDecimal price, String imageUrl) {
     }
 }
