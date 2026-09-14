@@ -90,4 +90,12 @@ public class UserOrderController {
     ) {
         return ApiResponse.success(orderService.cancel(currentUser.id(jwt), id, request));
     }
+
+    @PostMapping("/{id}/remind")
+    public ApiResponse<OrderResponse> remind(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable long id
+    ) {
+        return ApiResponse.success(orderService.remind(currentUser.id(jwt), id));
+    }
 }

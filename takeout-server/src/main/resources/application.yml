@@ -15,6 +15,13 @@ spring:
     multipart:
       max-file-size: 6MB
       max-request-size: 6MB
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      repositories:
+        enabled: false
 
 mybatis-plus:
   configuration:
@@ -33,6 +40,13 @@ app:
     root: ${STORAGE_ROOT:./data/uploads}
     public-url-prefix: ${STORAGE_PUBLIC_URL_PREFIX:/uploads}
     max-image-size: ${STORAGE_MAX_IMAGE_SIZE:5MB}
+  store-status:
+    backend: redis
+    redis-key: ${STORE_STATUS_REDIS_KEY:takeout:store:status}
+    default-status: ${STORE_DEFAULT_STATUS:OPEN}
+  websocket:
+    allowed-origin-patterns:
+      - ${WEBSOCKET_ALLOWED_ORIGIN_PATTERN:http://localhost:*}
 
 management:
   endpoints:

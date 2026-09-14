@@ -126,7 +126,7 @@ Controller 只依赖 `FileStorageService`，没有感知本地磁盘路径。后
 
 购物车采用 `(user_id, item_type, item_id)` 唯一约束，同一菜品或套餐重复加入时合并数量。加入时校验商品和所属分类可售，并保存名称、价格和图片快照，列表直接计算行金额及选中总金额。
 
-购物车中的价格只是展示快照，不是最终成交价格。下一阶段创建订单时必须重新查询商品状态与最新价格，再生成不可变的订单明细快照，这是防止价格篡改和处理商品变价的关键事务边界。
+购物车中的价格只是展示快照，不是最终成交价格。创建订单时会重新查询商品状态与最新价格，再生成不可变的订单明细快照，这是防止价格篡改和处理商品变价的关键事务边界。
 
 ## 下单事务与订单状态机
 
@@ -160,6 +160,45 @@ PREPARING -> READY_FOR_DELIVERY -> DELIVERING -> COMPLETED
 ```
 
 状态更新使用 MyBatis-Plus 乐观锁和 `version` 字段。并发处理同一订单时，只有持有当前版本的请求能更新成功，另一个请求收到冲突响应。这里的支付和退款是业务状态模拟，后续接入真实支付渠道时会增加支付单、回调验签、幂等键和补偿任务。
+
+## 营业状态与实时通知
+
+店铺营业状态是读取频繁、数据量极小、需要多个应用实例共享的动态数据，因此保存在 Redis
+键 `takeout:store:status` 中，而不是每次查询 MySQL。首次访问时使用 `SETNX` 写入默认状态，
+管理员通过 REST 接口切换 `OPEN` 或 `CLOSED`；下单事务进入地址和购物车查询之前先校验营业
+状态，关店时立即返回冲突响应。
+
+`StoreStatusRepository` 隔离具体存储实现：正式环境使用 `StringRedisTemplate`，测试环境使用
+线程安全的内存实现。这使业务服务和测试都不需要知道 Redis API。
+
+实时通知使用 STOMP over WebSocket：
+
+```text
+HTTP 握手 /ws
+  -> STOMP CONNECT 携带 Bearer JWT
+  -> JwtStompChannelInterceptor 验签并建立 USER:{id} / ADMIN:{id} Principal
+  -> SUBSCRIBE 时再次校验目标地址和角色
+
+管理员主题  /topic/admin/orders
+用户队列    /user/queue/orders
+营业状态    /topic/store/status
+```
+
+普通用户不能订阅管理员主题，管理员也不能订阅用户订单队列，未知订阅地址和客户端主动
+`SEND` 都会被拒绝。用户队列通过 `convertAndSendToUser` 按 JWT 中的用户 ID 精确路由，避免
+订单消息跨用户泄露。
+
+订单服务只发布领域事件，不直接调用 WebSocket。`RealtimeNotificationListener` 使用
+`@TransactionalEventListener(AFTER_COMMIT)` 在订单事务真正提交后发送消息：
+
+```text
+订单状态更新成功 -> 发布 OrderNotificationEvent -> 提交数据库事务 -> 推送 WebSocket
+订单状态更新回滚 -> 事件不发送
+```
+
+这样可以避免客户端先收到“支付成功”或“已接单”，随后数据库事务却回滚的不一致。当前使用
+Spring 内置简单 Broker，适合单实例阶段；多实例部署时可以替换为 RabbitMQ STOMP Broker
+Relay，或通过 Redis Pub/Sub、MQ 将事件分发给各 WebSocket 节点。
 
 ## 后续微服务拆分方向
 

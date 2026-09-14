@@ -31,7 +31,9 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableConfigurationProperties({
         JwtProperties.class,
         BootstrapAdminProperties.class,
-        StorageProperties.class
+        StorageProperties.class,
+        StoreStatusProperties.class,
+        WebSocketProperties.class
 })
 public class SecurityConfig {
 
@@ -54,6 +56,8 @@ public class SecurityConfig {
                                 "/api/user/auth/login"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/catalog/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/store/status").permitAll()
+                        .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
                                 storageProperties.publicUrlPrefix() + "/**"

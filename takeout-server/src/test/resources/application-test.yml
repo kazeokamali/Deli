@@ -21,3 +21,10 @@ app:
     root: ${java.io.tmpdir}/takeout-test-uploads
     public-url-prefix: /uploads
     max-image-size: 5MB
+  store-status:
+    backend: memory
+    redis-key: takeout:test:store:status
+    default-status: OPEN
+  websocket:
+    allowed-origin-patterns:
+      - http://localhost:*

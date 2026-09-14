@@ -20,8 +20,10 @@
 - 购物车商品合并、数量修改、全选、金额汇总和清空
 - 购物车结算、订单快照、模拟支付与退款、订单履约状态机
 - 订单分页筛选、用户数据隔离、购物车行锁与订单乐观锁
+- Redis 持久化店铺营业状态，关店时阻止创建订单
+- 用户催单、订单状态事件和带 JWT 鉴权的 STOMP/WebSocket 实时通知
 - Actuator 健康检查和 OpenAPI/Swagger UI
-- H2 + MockMvc 集成测试
+- H2 + MockMvc 集成测试和真实 WebSocket 端到端测试
 
 ## 环境要求
 
@@ -85,6 +87,7 @@ POST /api/user/auth/login
 GET  /api/catalog/categories
 GET  /api/catalog/dishes?categoryId={categoryId}
 GET  /api/catalog/set-meals?categoryId={categoryId}
+GET  /api/store/status
 GET  /uploads/{yyyy}/{MM}/{dd}/{filename}
 ```
 
@@ -128,6 +131,9 @@ POST   /api/admin/orders/{id}/reject
 POST   /api/admin/orders/{id}/ready
 POST   /api/admin/orders/{id}/dispatch
 POST   /api/admin/orders/{id}/complete
+
+GET    /api/admin/store/status
+PUT    /api/admin/store/status
 ```
 
 需要 `USER` 角色的 Bearer JWT：
@@ -152,7 +158,29 @@ GET    /api/user/orders/{id}
 POST   /api/user/orders
 POST   /api/user/orders/{id}/pay
 POST   /api/user/orders/{id}/cancel
+POST   /api/user/orders/{id}/remind
 ```
+
+## 实时通知
+
+WebSocket 入口为 `ws://localhost:8080/ws`，使用 STOMP 协议。建立连接时需要在
+STOMP `CONNECT` 帧中携带：
+
+```text
+Authorization: Bearer <accessToken>
+```
+
+允许订阅的地址：
+
+```text
+/topic/admin/orders  仅 ADMIN；接收新订单、催单和订单状态变化
+/user/queue/orders   仅 USER；只接收当前用户自己的订单状态变化
+/topic/store/status  任意已登录角色；接收 OPEN/CLOSED 营业状态变化
+```
+
+客户端不能向 `/app/**` 主动发送业务消息，所有状态改变仍通过经过参数校验、角色校验和
+事务控制的 REST 接口完成。订单通知由事务提交后事件触发，数据库回滚时不会发送误导性的
+实时消息。
 
 Swagger UI：`http://localhost:8080/swagger-ui.html`
 

@@ -9,6 +9,7 @@ import com.example.takeout.common.ErrorCode;
 import com.example.takeout.common.PageResponse;
 import com.example.takeout.model.address.UserAddress;
 import com.example.takeout.model.cart.CartItem;
+import com.example.takeout.model.notification.OrderNotificationType;
 import com.example.takeout.model.order.CustomerOrder;
 import com.example.takeout.model.order.OrderCreateRequest;
 import com.example.takeout.model.order.OrderItem;
@@ -22,6 +23,8 @@ import com.example.takeout.server.mapper.CartItemMapper;
 import com.example.takeout.server.mapper.CustomerOrderMapper;
 import com.example.takeout.server.mapper.OrderItemMapper;
 import com.example.takeout.server.mapper.UserAddressMapper;
+import com.example.takeout.server.notification.OrderNotificationAudience;
+import com.example.takeout.server.notification.OrderNotificationPublisher;
 import com.example.takeout.server.service.PurchasableProductService.ProductKey;
 import com.example.takeout.server.service.PurchasableProductService.ProductSnapshot;
 import java.math.BigDecimal;
@@ -42,25 +45,37 @@ public class OrderService {
             OrderStatus.PENDING_PAYMENT,
             OrderStatus.PENDING_ACCEPTANCE
     );
+    private static final Set<OrderStatus> USER_REMINDABLE_STATUSES = Set.of(
+            OrderStatus.PENDING_ACCEPTANCE,
+            OrderStatus.PREPARING,
+            OrderStatus.READY_FOR_DELIVERY,
+            OrderStatus.DELIVERING
+    );
 
     private final CustomerOrderMapper customerOrderMapper;
     private final OrderItemMapper orderItemMapper;
     private final UserAddressMapper userAddressMapper;
     private final CartItemMapper cartItemMapper;
     private final PurchasableProductService purchasableProductService;
+    private final StoreStatusService storeStatusService;
+    private final OrderNotificationPublisher notificationPublisher;
 
     public OrderService(
             CustomerOrderMapper customerOrderMapper,
             OrderItemMapper orderItemMapper,
             UserAddressMapper userAddressMapper,
             CartItemMapper cartItemMapper,
-            PurchasableProductService purchasableProductService
+            PurchasableProductService purchasableProductService,
+            StoreStatusService storeStatusService,
+            OrderNotificationPublisher notificationPublisher
     ) {
         this.customerOrderMapper = customerOrderMapper;
         this.orderItemMapper = orderItemMapper;
         this.userAddressMapper = userAddressMapper;
         this.cartItemMapper = cartItemMapper;
         this.purchasableProductService = purchasableProductService;
+        this.storeStatusService = storeStatusService;
+        this.notificationPublisher = notificationPublisher;
     }
 
     public PageResponse<OrderSummaryResponse> findUserPage(
@@ -107,6 +122,7 @@ public class OrderService {
 
     @Transactional
     public OrderResponse create(long userId, OrderCreateRequest request) {
+        storeStatusService.requireOpen();
         UserAddress address = requireOwnedAddress(userId, request.addressId());
         List<CartItem> cartItems = cartItemMapper.selectList(Wrappers.<CartItem>lambdaQuery()
                 .eq(CartItem::getUserId, userId)
@@ -169,7 +185,18 @@ public class OrderService {
         order.setStatus(OrderStatus.PENDING_ACCEPTANCE);
         order.setPaymentStatus(PaymentStatus.PAID);
         order.setPaidAt(now);
-        return saveTransition(order, now);
+        OrderResponse response = saveTransition(order, now);
+        notificationPublisher.publish(
+                OrderNotificationAudience.ADMIN,
+                OrderNotificationType.NEW_ORDER,
+                response
+        );
+        notificationPublisher.publish(
+                OrderNotificationAudience.USER,
+                OrderNotificationType.ORDER_STATUS_CHANGED,
+                response
+        );
+        return response;
     }
 
     @Transactional
@@ -178,7 +205,23 @@ public class OrderService {
         if (!USER_CANCELLABLE_STATUSES.contains(order.getStatus())) {
             throw invalidTransition(order);
         }
-        return cancelOrder(order, request.reason());
+        OrderResponse response = cancelOrder(order, request.reason());
+        publishStatusChange(response);
+        return response;
+    }
+
+    public OrderResponse remind(long userId, long id) {
+        CustomerOrder order = requireOwnedOrder(userId, id);
+        if (!USER_REMINDABLE_STATUSES.contains(order.getStatus())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "order cannot be reminded now");
+        }
+        OrderResponse response = toResponse(order);
+        notificationPublisher.publish(
+                OrderNotificationAudience.ADMIN,
+                OrderNotificationType.ORDER_REMINDER,
+                response
+        );
+        return response;
     }
 
     @Transactional
@@ -188,14 +231,18 @@ public class OrderService {
         LocalDateTime now = LocalDateTime.now();
         order.setStatus(OrderStatus.PREPARING);
         order.setAcceptedAt(now);
-        return saveTransition(order, now);
+        OrderResponse response = saveTransition(order, now);
+        publishStatusChange(response);
+        return response;
     }
 
     @Transactional
     public OrderResponse reject(long id, OrderReasonRequest request) {
         CustomerOrder order = requireOrder(id);
         requireStatus(order, OrderStatus.PENDING_ACCEPTANCE);
-        return cancelOrder(order, request.reason());
+        OrderResponse response = cancelOrder(order, request.reason());
+        publishStatusChange(response);
+        return response;
     }
 
     @Transactional
@@ -226,7 +273,9 @@ public class OrderService {
         requireStatus(order, expected);
         changes.accept(order);
         order.setStatus(target);
-        return saveTransition(order, LocalDateTime.now());
+        OrderResponse response = saveTransition(order, LocalDateTime.now());
+        publishStatusChange(response);
+        return response;
     }
 
     private OrderResponse cancelOrder(CustomerOrder order, String reason) {
@@ -246,6 +295,14 @@ public class OrderService {
             throw new BusinessException(ErrorCode.CONFLICT, "order was updated concurrently");
         }
         return toResponse(requireOrder(order.getId()));
+    }
+
+    private void publishStatusChange(OrderResponse response) {
+        notificationPublisher.publish(
+                OrderNotificationAudience.BOTH,
+                OrderNotificationType.ORDER_STATUS_CHANGED,
+                response
+        );
     }
 
     private void requireStatus(CustomerOrder order, OrderStatus expected) {
