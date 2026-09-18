@@ -17,11 +17,13 @@ import com.example.takeout.model.order.OrderItemResponse;
 import com.example.takeout.model.order.OrderReasonRequest;
 import com.example.takeout.model.order.OrderResponse;
 import com.example.takeout.model.order.OrderStatus;
+import com.example.takeout.model.order.OrderSubmission;
 import com.example.takeout.model.order.OrderSummaryResponse;
 import com.example.takeout.model.order.PaymentStatus;
 import com.example.takeout.server.mapper.CartItemMapper;
 import com.example.takeout.server.mapper.CustomerOrderMapper;
 import com.example.takeout.server.mapper.OrderItemMapper;
+import com.example.takeout.server.mapper.OrderSubmissionMapper;
 import com.example.takeout.server.mapper.UserAddressMapper;
 import com.example.takeout.server.notification.OrderNotificationAudience;
 import com.example.takeout.server.notification.OrderNotificationPublisher;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -56,26 +59,32 @@ public class OrderService {
     private final OrderItemMapper orderItemMapper;
     private final UserAddressMapper userAddressMapper;
     private final CartItemMapper cartItemMapper;
+    private final OrderSubmissionMapper orderSubmissionMapper;
     private final PurchasableProductService purchasableProductService;
     private final StoreStatusService storeStatusService;
     private final OrderNotificationPublisher notificationPublisher;
+    private final PaymentService paymentService;
 
     public OrderService(
             CustomerOrderMapper customerOrderMapper,
             OrderItemMapper orderItemMapper,
             UserAddressMapper userAddressMapper,
             CartItemMapper cartItemMapper,
+            OrderSubmissionMapper orderSubmissionMapper,
             PurchasableProductService purchasableProductService,
             StoreStatusService storeStatusService,
-            OrderNotificationPublisher notificationPublisher
+            OrderNotificationPublisher notificationPublisher,
+            PaymentService paymentService
     ) {
         this.customerOrderMapper = customerOrderMapper;
         this.orderItemMapper = orderItemMapper;
         this.userAddressMapper = userAddressMapper;
         this.cartItemMapper = cartItemMapper;
+        this.orderSubmissionMapper = orderSubmissionMapper;
         this.purchasableProductService = purchasableProductService;
         this.storeStatusService = storeStatusService;
         this.notificationPublisher = notificationPublisher;
+        this.paymentService = paymentService;
     }
 
     public PageResponse<OrderSummaryResponse> findUserPage(
@@ -122,6 +131,19 @@ public class OrderService {
 
     @Transactional
     public OrderResponse create(long userId, OrderCreateRequest request) {
+        return create(userId, request, null);
+    }
+
+    @Transactional
+    public OrderResponse create(
+            long userId,
+            OrderCreateRequest request,
+            String idempotencyKey
+    ) {
+        OrderSubmission submission = reserveSubmission(userId, idempotencyKey);
+        if (submission != null && submission.getOrderId() != null) {
+            return toResponse(requireOwnedOrder(userId, submission.getOrderId()));
+        }
         storeStatusService.requireOpen();
         UserAddress address = requireOwnedAddress(userId, request.addressId());
         List<CartItem> cartItems = cartItemMapper.selectList(Wrappers.<CartItem>lambdaQuery()
@@ -174,29 +196,17 @@ public class OrderService {
         cartItemMapper.delete(Wrappers.<CartItem>lambdaQuery()
                 .eq(CartItem::getUserId, userId)
                 .eq(CartItem::getSelected, true));
+        if (submission != null) {
+            submission.setOrderId(order.getId());
+            orderSubmissionMapper.updateById(submission);
+        }
         return toResponse(order, orderItems);
     }
 
     @Transactional
     public OrderResponse pay(long userId, long id) {
-        CustomerOrder order = requireOwnedOrder(userId, id);
-        requireStatus(order, OrderStatus.PENDING_PAYMENT);
-        LocalDateTime now = LocalDateTime.now();
-        order.setStatus(OrderStatus.PENDING_ACCEPTANCE);
-        order.setPaymentStatus(PaymentStatus.PAID);
-        order.setPaidAt(now);
-        OrderResponse response = saveTransition(order, now);
-        notificationPublisher.publish(
-                OrderNotificationAudience.ADMIN,
-                OrderNotificationType.NEW_ORDER,
-                response
-        );
-        notificationPublisher.publish(
-                OrderNotificationAudience.USER,
-                OrderNotificationType.ORDER_STATUS_CHANGED,
-                response
-        );
-        return response;
+        paymentService.payImmediately(userId, id);
+        return toResponse(requireOwnedOrder(userId, id));
     }
 
     @Transactional
@@ -286,7 +296,51 @@ public class OrderService {
         }
         order.setCancelReason(reason.trim());
         order.setCancelledAt(now);
-        return saveTransition(order, now);
+        OrderResponse response = saveTransition(order, now);
+        paymentService.cancelForOrder(order.getId());
+        return response;
+    }
+
+    private OrderSubmission reserveSubmission(long userId, String idempotencyKey) {
+        if (!StringUtils.hasText(idempotencyKey)) {
+            return null;
+        }
+        String normalizedKey = idempotencyKey.trim();
+        OrderSubmission existing = findSubmission(userId, normalizedKey);
+        if (existing != null) {
+            return requireCompletedSubmission(existing);
+        }
+
+        OrderSubmission submission = new OrderSubmission();
+        submission.setUserId(userId);
+        submission.setIdempotencyKey(normalizedKey);
+        submission.setCreatedAt(LocalDateTime.now());
+        try {
+            orderSubmissionMapper.insert(submission);
+            return submission;
+        } catch (DuplicateKeyException exception) {
+            return requireCompletedSubmission(findSubmissionForUpdate(userId, normalizedKey));
+        }
+    }
+
+    private OrderSubmission findSubmission(long userId, String idempotencyKey) {
+        return orderSubmissionMapper.selectOne(Wrappers.<OrderSubmission>lambdaQuery()
+                .eq(OrderSubmission::getUserId, userId)
+                .eq(OrderSubmission::getIdempotencyKey, idempotencyKey));
+    }
+
+    private OrderSubmission findSubmissionForUpdate(long userId, String idempotencyKey) {
+        return orderSubmissionMapper.selectOne(Wrappers.<OrderSubmission>lambdaQuery()
+                .eq(OrderSubmission::getUserId, userId)
+                .eq(OrderSubmission::getIdempotencyKey, idempotencyKey)
+                .last("FOR UPDATE"));
+    }
+
+    private OrderSubmission requireCompletedSubmission(OrderSubmission submission) {
+        if (submission == null || submission.getOrderId() == null) {
+            throw new BusinessException(ErrorCode.CONFLICT, "order submission is in progress");
+        }
+        return submission;
     }
 
     private OrderResponse saveTransition(CustomerOrder order, LocalDateTime now) {

@@ -159,7 +159,31 @@ PENDING_ACCEPTANCE
 PREPARING -> READY_FOR_DELIVERY -> DELIVERING -> COMPLETED
 ```
 
-状态更新使用 MyBatis-Plus 乐观锁和 `version` 字段。并发处理同一订单时，只有持有当前版本的请求能更新成功，另一个请求收到冲突响应。这里的支付和退款是业务状态模拟，后续接入真实支付渠道时会增加支付单、回调验签、幂等键和补偿任务。
+状态更新使用 MyBatis-Plus 乐观锁和 `version` 字段。并发处理同一订单时，只有持有当前版本的请求能更新成功，另一个请求收到冲突响应。
+
+### 下单幂等与支付可靠性
+
+客户端创建订单时可以提交 `Idempotency-Key`。服务端先在 `order_submission` 中以
+`(user_id, idempotency_key)` 唯一约束占位，订单成功创建后再关联订单 ID。网络超时后的重复
+请求直接返回原订单；并发使用同一个键时由数据库唯一约束兜底。幂等键按用户隔离，不能借此
+读取其他用户的订单。
+
+支付使用独立的 `payment_order`，业务订单与支付单一对一，渠道流水号全局唯一。流程如下：
+
+```text
+用户创建支付单 PENDING
+  -> 模拟支付渠道完成支付
+  -> POST /api/payments/mock/callback + X-Payment-Signature
+  -> HMAC-SHA256 验签、金额校验、支付单行锁
+  -> 支付单 SUCCESS + 订单 PENDING_ACCEPTANCE/PAID
+  -> 事务提交后推送新订单通知
+```
+
+完全相同的渠道流水重复回调会返回既有结果，不会重复更新订单。订单已取消后才到达的成功回调
+会被记录为 `REFUNDED`，体现真实系统需要处理的支付与订单异步时序。定时任务分批扫描超过
+支付期限的 `PENDING_PAYMENT` 订单，通过订单乐观锁确保只有一个实例关闭成功，同时将待支付
+支付单改为 `CLOSED`。以后接入微信支付或支付宝时，可以保留支付单、幂等、事务和状态机，
+仅替换渠道下单与验签适配器。
 
 ## 营业状态与实时通知
 

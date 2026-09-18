@@ -30,8 +30,66 @@ services:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  app:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: takeout-app
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-takeout}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      DB_USERNAME: ${MYSQL_USER:-takeout}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-takeout}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-at-least-32-random-characters}
+      JWT_TTL: ${JWT_TTL:-PT2H}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-123456}
+      BOOTSTRAP_ADMIN_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:-System Administrator}
+      STORAGE_ROOT: /data/uploads
+      STORAGE_PUBLIC_URL_PREFIX: /uploads
+      STORAGE_MAX_IMAGE_SIZE: ${STORAGE_MAX_IMAGE_SIZE:-5MB}
+      STORE_STATUS_REDIS_KEY: ${STORE_STATUS_REDIS_KEY:-takeout:store:status}
+      STORE_DEFAULT_STATUS: ${STORE_DEFAULT_STATUS:-OPEN}
+      WEBSOCKET_ALLOWED_ORIGIN_PATTERN: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERN:-http://localhost:*}
+      PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:-replace-this-with-at-least-32-random-characters}
+      ORDER_PAYMENT_TIMEOUT: ${ORDER_PAYMENT_TIMEOUT:-PT15M}
+      ORDER_TIMEOUT_BATCH_SIZE: ${ORDER_TIMEOUT_BATCH_SIZE:-100}
+      ORDER_TIMEOUT_SCHEDULER_ENABLED: ${ORDER_TIMEOUT_SCHEDULER_ENABLED:-true}
+      ORDER_TIMEOUT_SCAN_DELAY: ${ORDER_TIMEOUT_SCAN_DELAY:-PT1M}
+      ORDER_TIMEOUT_INITIAL_DELAY: ${ORDER_TIMEOUT_INITIAL_DELAY:-PT1M}
+    volumes:
+      - upload-data:/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    profiles: ["full"]
+    image: nginx:1.28-alpine
+    container_name: takeout-nginx
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   mysql-data:
   redis-data:
+  upload-data:

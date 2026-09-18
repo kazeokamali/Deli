@@ -18,12 +18,14 @@
 - 普通用户注册登录，以及 `ADMIN`、`STAFF`、`USER` 角色隔离
 - 用户地址簿、默认地址切换和跨用户数据隔离
 - 购物车商品合并、数量修改、全选、金额汇总和清空
-- 购物车结算、订单快照、模拟支付与退款、订单履约状态机
-- 订单分页筛选、用户数据隔离、购物车行锁与订单乐观锁
+- 购物车结算、订单快照、支付单、签名回调、退款与订单履约状态机
+- `Idempotency-Key` 防重复下单、支付回调幂等和超时未支付订单自动关闭
+- 订单分页筛选、用户数据隔离、购物车行锁与订单/支付单乐观锁
 - Redis 持久化店铺营业状态，关店时阻止创建订单
 - 用户催单、订单状态事件和带 JWT 鉴权的 STOMP/WebSocket 实时通知
 - Actuator 健康检查和 OpenAPI/Swagger UI
 - H2 + MockMvc 集成测试和真实 WebSocket 端到端测试
+- 请求链路 ID、慢请求日志、Docker/Nginx 完整部署和 GitHub Actions CI
 
 ## 环境要求
 
@@ -59,6 +61,15 @@ mvn -B install
 mvn -pl takeout-server spring-boot:run
 ```
 
+也可以一次启动 MySQL、Redis、应用和 Nginx：
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.yml --profile full up -d --build
+```
+
+完整容器环境默认从 `http://localhost:8080` 访问。生产部署步骤、健康检查和运维命令见
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+
 应用启动时，Flyway 会自动执行数据库迁移。若数据库中不存在初始管理员，应用会使用以下环境变量创建一个：
 
 ```text
@@ -88,6 +99,7 @@ GET  /api/catalog/categories
 GET  /api/catalog/dishes?categoryId={categoryId}
 GET  /api/catalog/set-meals?categoryId={categoryId}
 GET  /api/store/status
+POST /api/payments/mock/callback
 GET  /uploads/{yyyy}/{MM}/{dd}/{filename}
 ```
 
@@ -157,9 +169,17 @@ GET    /api/user/orders?page=1&size=10
 GET    /api/user/orders/{id}
 POST   /api/user/orders
 POST   /api/user/orders/{id}/pay
+POST   /api/user/orders/{id}/payment
+GET    /api/user/orders/{id}/payment
 POST   /api/user/orders/{id}/cancel
 POST   /api/user/orders/{id}/remind
 ```
+
+创建订单时推荐携带 8 到 64 位的 `Idempotency-Key`。同一用户用同一个键重试时会返回
+第一次创建的订单，不会重复扣除购物车。`/pay` 是便于本地演示的同步模拟接口；更贴近实际
+支付流程的是先创建 `/payment`，再由支付渠道调用公开回调。回调使用
+`X-Payment-Signature` 携带 HMAC-SHA256 签名，签名密钥由 `PAYMENT_CALLBACK_SECRET` 配置。
+重复的同一渠道流水会幂等返回原结果，不同流水重复支付会返回冲突。
 
 ## 实时通知
 
@@ -183,6 +203,9 @@ Authorization: Bearer <accessToken>
 实时消息。
 
 Swagger UI：`http://localhost:8080/swagger-ui.html`
+
+每个 HTTP 响应都会返回 `X-Request-Id`。客户端也可以主动传入该请求头，服务端日志会使用
+相同 ID 关联请求；耗时超过 1 秒的请求会记录为慢请求警告。
 
 登录示例：
 

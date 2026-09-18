@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -69,9 +71,15 @@ public class UserOrderController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<OrderResponse> create(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(name = "Idempotency-Key", required = false)
+            @Size(min = 8, max = 64) String idempotencyKey,
             @Valid @RequestBody OrderCreateRequest request
     ) {
-        return ApiResponse.success(orderService.create(currentUser.id(jwt), request));
+        return ApiResponse.success(orderService.create(
+                currentUser.id(jwt),
+                request,
+                idempotencyKey
+        ));
     }
 
     @PostMapping("/{id}/pay")

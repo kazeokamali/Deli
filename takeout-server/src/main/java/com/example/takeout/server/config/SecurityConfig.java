@@ -33,7 +33,9 @@ import org.springframework.security.web.SecurityFilterChain;
         BootstrapAdminProperties.class,
         StorageProperties.class,
         StoreStatusProperties.class,
-        WebSocketProperties.class
+        WebSocketProperties.class,
+        PaymentProperties.class,
+        OrderLifecycleProperties.class
 })
 public class SecurityConfig {
 
@@ -53,7 +55,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/user/auth/register",
-                                "/api/user/auth/login"
+                                "/api/user/auth/login",
+                                "/api/payments/mock/callback"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/catalog/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/store/status").permitAll()

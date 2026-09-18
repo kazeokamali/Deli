@@ -28,3 +28,15 @@ app:
   websocket:
     allowed-origin-patterns:
       - http://localhost:*
+  payment:
+    callback-secret: test-mock-payment-secret-at-least-32-characters
+  order:
+    payment-timeout: PT15M
+    timeout-batch-size: 100
+    timeout-scheduler-enabled: false
+    timeout-scan-delay: PT1M
+    timeout-initial-delay: PT1M
+
+logging:
+  level:
+    com.example.takeout.server.config.RequestLoggingFilter: off

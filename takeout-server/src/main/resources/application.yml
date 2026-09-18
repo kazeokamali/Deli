@@ -47,12 +47,24 @@ app:
   websocket:
     allowed-origin-patterns:
       - ${WEBSOCKET_ALLOWED_ORIGIN_PATTERN:http://localhost:*}
+  payment:
+    callback-secret: ${PAYMENT_CALLBACK_SECRET:local-mock-payment-secret-change-me}
+  order:
+    payment-timeout: ${ORDER_PAYMENT_TIMEOUT:PT15M}
+    timeout-batch-size: ${ORDER_TIMEOUT_BATCH_SIZE:100}
+    timeout-scheduler-enabled: ${ORDER_TIMEOUT_SCHEDULER_ENABLED:true}
+    timeout-scan-delay: ${ORDER_TIMEOUT_SCAN_DELAY:PT1M}
+    timeout-initial-delay: ${ORDER_TIMEOUT_INITIAL_DELAY:PT1M}
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:application},%X{requestId:-}]"
 
 springdoc:
   swagger-ui:
