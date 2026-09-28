@@ -3,6 +3,7 @@ package com.example.takeout.server.config;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import com.example.takeout.server.shared.StorageProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
 

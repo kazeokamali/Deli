@@ -29,10 +29,18 @@
         <maven.compiler.release>21</maven.compiler.release>
         <springdoc.version>2.7.0</springdoc.version>
         <mybatis-plus.version>3.5.17</mybatis-plus.version>
+        <spring-modulith.version>1.3.12</spring-modulith.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.springframework.modulith</groupId>
+                <artifactId>spring-modulith-bom</artifactId>
+                <version>${spring-modulith.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>

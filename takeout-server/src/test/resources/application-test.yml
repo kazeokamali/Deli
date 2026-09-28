@@ -39,4 +39,4 @@ app:
 
 logging:
   level:
-    com.example.takeout.server.config.RequestLoggingFilter: off
+    com.example.takeout.server.shared.internal.RequestLoggingFilter: off

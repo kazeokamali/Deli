@@ -5,7 +5,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.takeout.model.store.StoreStatus;
-import com.example.takeout.server.config.StoreStatusProperties;
+import com.example.takeout.server.shared.StoreStatusProperties;
+import com.example.takeout.server.store.internal.RedisStoreStatusRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

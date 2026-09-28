@@ -1,9 +1,9 @@
 package com.example.takeout.server.controller;
 
-import static com.example.takeout.server.notification.RealtimeNotificationListener.ADMIN_ORDER_TOPIC;
-import static com.example.takeout.server.notification.RealtimeNotificationListener.STORE_STATUS_TOPIC;
-import static com.example.takeout.server.notification.RealtimeNotificationListener.USER_DESTINATION_PREFIX;
-import static com.example.takeout.server.notification.RealtimeNotificationListener.USER_ORDER_QUEUE;
+import static com.example.takeout.server.notification.internal.RealtimeNotificationListener.ADMIN_ORDER_TOPIC;
+import static com.example.takeout.server.notification.internal.RealtimeNotificationListener.STORE_STATUS_TOPIC;
+import static com.example.takeout.server.notification.internal.RealtimeNotificationListener.USER_DESTINATION_PREFIX;
+import static com.example.takeout.server.notification.internal.RealtimeNotificationListener.USER_ORDER_QUEUE;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -22,7 +22,7 @@ import com.example.takeout.model.order.OrderStatus;
 import com.example.takeout.model.store.StoreStatus;
 import com.example.takeout.model.store.StoreStatusResponse;
 import com.example.takeout.server.TakeoutApplication;
-import com.example.takeout.server.service.StoreStatusService;
+import com.example.takeout.server.store.StoreStatusService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;

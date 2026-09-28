@@ -5,6 +5,8 @@
 ## 当前能力
 
 - Maven 多模块：`takeout-common`、`takeout-model`、`takeout-server`
+- Spring Modulith 领域模块：身份、商品、订单、门店、通知和共享基础设施
+- 架构测试自动阻止循环依赖、未声明依赖和跨模块访问内部实现
 - 统一 API 响应、业务异常和参数校验
 - MySQL 8.0、MyBatis-Plus、Flyway 数据库迁移
 - BCrypt 密码存储与数据库管理员账号
@@ -24,7 +26,8 @@
 - Redis 持久化店铺营业状态，关店时阻止创建订单
 - 用户催单、订单状态事件和带 JWT 鉴权的 STOMP/WebSocket 实时通知
 - Actuator 健康检查和 OpenAPI/Swagger UI
-- H2 + MockMvc 集成测试和真实 WebSocket 端到端测试
+- H2 + MockMvc 集成测试、真实 WebSocket 端到端测试
+- Testcontainers + MySQL 8.0 并发测试，验证幂等下单和 InnoDB 锁语义
 - 请求链路 ID、慢请求日志、Docker/Nginx 完整部署和 GitHub Actions CI
 
 ## 环境要求
@@ -80,10 +83,18 @@ BOOTSTRAP_ADMIN_DISPLAY_NAME
 
 ## 测试
 
-测试使用 H2 的 MySQL 兼容模式，不要求本机 MySQL 正在运行：
+大部分测试使用 H2 的 MySQL 兼容模式。Docker 可用时，Testcontainers 还会自动启动真实
+MySQL 8.0，执行八线程并发幂等下单测试；Docker 不可用时只跳过该容器测试：
 
 ```powershell
 mvn -B clean test
+```
+
+只运行模块边界或真实 MySQL 并发测试：
+
+```powershell
+mvn -B -pl takeout-server -am "-Dtest=ModularArchitectureTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+mvn -B -pl takeout-server -am "-Dtest=OrderIdempotencyMySqlTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
 ## 核心接口
@@ -228,9 +239,10 @@ Authorization: Bearer <accessToken>
 takeout-platform
 ├── takeout-common   统一响应、错误码、业务异常
 ├── takeout-model    Entity、DTO、VO、枚举
-├── takeout-server   Controller、Service、Mapper、安全与配置
+├── takeout-server   按 identity、catalog、ordering、store、notification、shared 划分
 ├── deploy           Docker Compose 本地基础设施
 └── docs             架构和项目路线图
 ```
 
-后续开发计划见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+模块边界与关键权衡见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 和
+[docs/adr](docs/adr)，后续开发计划见 [docs/ROADMAP.md](docs/ROADMAP.md)。

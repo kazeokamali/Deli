@@ -9,13 +9,22 @@
 - 可以先把业务闭环做完整
 - 后续能按已有模块边界拆微服务
 
-## 当前模块
+## 两层模块结构
+
+项目同时使用 Maven 构建模块和 Spring Modulith 业务模块。两者解决的问题不同：Maven 模块
+控制编译依赖和制品，业务模块控制 `takeout-server` 内部的领域边界。
 
 ```text
 takeout-platform
 ├── takeout-common
 ├── takeout-model
 └── takeout-server
+    ├── shared          配置、异常处理和通用基础设施
+    ├── identity        管理员、用户、JWT 和权限
+    ├── catalog         分类、菜品、套餐和文件存储
+    ├── ordering        地址、购物车、订单和支付
+    ├── store           营业状态
+    └── notification    领域通知和 WebSocket
 ```
 
 ### takeout-common
@@ -32,16 +41,34 @@ takeout-platform
 
 - 请求 DTO
 - 响应 VO
-- 后续数据库 Entity
+- 数据库 Entity
 
 ### takeout-server
 
-放应用启动和业务实现，例如：
+业务代码按领域放置，而不是按 `controller/service/mapper` 横向堆放。每个模块根包是公开 API，
+`internal` 子包是模块私有实现。例如订单模块可以调用公开的
+`PurchasableProductService`，但不能直接调用商品模块的 `DishMapper`。
 
-- Controller
-- Service
-- 全局异常处理
-- 后续数据库 Mapper、Redis、MQ 配置
+当前允许的依赖方向：
+
+```text
+identity ------> shared
+catalog -------> shared
+store ---------> shared, notification
+notification --> shared
+ordering ------> shared, identity, catalog, store, notification
+```
+
+每个模块通过 `@ApplicationModule(allowedDependencies = ...)` 声明依赖白名单。
+`ModularArchitectureTest` 使用 Spring Modulith 和 ArchUnit 检查：
+
+- 业务模块之间不能形成循环依赖
+- 只能依赖白名单中的模块
+- 其他模块不能访问 `internal` 实现
+- 测试自动生成 PlantUML 组件图和模块画布到 `target/spring-modulith-docs`
+
+因此边界不是文档约定，而是持续集成中的可执行规则。选择这一结构的完整理由见
+[ADR-0001](adr/0001-modular-monolith.md)。
 
 ## 当前管理端认证链路
 
@@ -167,6 +194,12 @@ PREPARING -> READY_FOR_DELIVERY -> DELIVERING -> COMPLETED
 `(user_id, idempotency_key)` 唯一约束占位，订单成功创建后再关联订单 ID。网络超时后的重复
 请求直接返回原订单；并发使用同一个键时由数据库唯一约束兜底。幂等键按用户隔离，不能借此
 读取其他用户的订单。
+
+下单事务显式使用 `READ_COMMITTED`。唯一键冲突的插入会等待首个事务完成，随后普通一致性
+读取即可看到已经提交的占位记录和订单 ID。这里不再使用 `SELECT ... FOR UPDATE`：真实
+InnoDB 测试证明，多个失败插入持有共享记录锁后再同时升级排他锁会形成死锁。该行为由
+Testcontainers 中的八线程 MySQL 8.0 测试覆盖，详见
+[ADR-0002](adr/0002-idempotent-checkout-concurrency.md)。
 
 支付使用独立的 `payment_order`，业务订单与支付单一对一，渠道流水号全局唯一。流程如下：
 

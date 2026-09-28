@@ -7,8 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.takeout.model.payment.MockPaymentCallbackRequest;
 import com.example.takeout.server.TakeoutApplication;
-import com.example.takeout.server.service.OrderTimeoutService;
-import com.example.takeout.server.service.PaymentSignatureService;
+import com.example.takeout.server.ordering.internal.MockPaymentCallbackController;
+import com.example.takeout.server.ordering.internal.OrderTimeoutService;
+import com.example.takeout.server.ordering.internal.PaymentSignatureService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;

@@ -2,6 +2,7 @@ package com.example.takeout.server.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.takeout.server.shared.internal.RequestLoggingFilter;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
