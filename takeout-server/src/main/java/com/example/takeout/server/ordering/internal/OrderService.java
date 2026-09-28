@@ -218,6 +218,7 @@ public class OrderService {
         return response;
     }
 
+    @Transactional
     public OrderResponse remind(long userId, long id) {
         CustomerOrder order = requireOwnedOrder(userId, id);
         if (!USER_REMINDABLE_STATUSES.contains(order.getStatus())) {

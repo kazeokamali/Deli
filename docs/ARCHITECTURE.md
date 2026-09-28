@@ -245,17 +245,29 @@ HTTP 握手 /ws
 `SEND` 都会被拒绝。用户队列通过 `convertAndSendToUser` 按 JWT 中的用户 ID 精确路由，避免
 订单消息跨用户泄露。
 
-订单服务只发布领域事件，不直接调用 WebSocket。`RealtimeNotificationListener` 使用
-`@TransactionalEventListener(AFTER_COMMIT)` 在订单事务真正提交后发送消息：
+订单服务只调用 `OrderNotificationPublisher`，不直接感知 WebSocket。发布器在当前业务事务中
+写入 `notification_outbox`；如果调用者没有事务，`Propagation.MANDATORY` 会立即拒绝调用。
+提交后的监听器负责低延迟唤醒，定时扫描负责进程崩溃后的恢复：
 
 ```text
-订单状态更新成功 -> 发布 OrderNotificationEvent -> 提交数据库事务 -> 推送 WebSocket
-订单状态更新回滚 -> 事件不发送
+订单状态更新 + 写入 PENDING outbox（同一事务）
+  -> 提交成功 -> AFTER_COMMIT 唤醒 -> 原子认领 PROCESSING -> 推送 -> PUBLISHED
+  -> 发送失败 -> PENDING + 下次重试时间 -> 指数退避
+  -> 超过次数 -> DEAD -> 管理端人工重放
+
+事务回滚 -> 订单和 outbox 一起回滚，不产生通知
+提交后进程崩溃 -> 定时扫描重新发现 PENDING
+worker 处理中崩溃 -> 锁超时后其他实例接管 PROCESSING
 ```
 
-这样可以避免客户端先收到“支付成功”或“已接单”，随后数据库事务却回滚的不一致。当前使用
-Spring 内置简单 Broker，适合单实例阶段；多实例部署时可以替换为 RabbitMQ STOMP Broker
-Relay，或通过 Redis Pub/Sub、MQ 将事件分发给各 WebSocket 节点。
+认领使用带状态条件的原子 `UPDATE`，多个应用实例可以同时扫描而不会并行处理同一条消息。
+发送成功但写回 `PUBLISHED` 前崩溃仍可能造成重复，因此系统提供的是至少一次投递，不声称
+恰好一次。每个消息携带稳定 `eventId`，客户端需要据此去重。完整权衡见
+[ADR-0003](adr/0003-transactional-notification-outbox.md)。
+
+门店状态的事实来源是 Redis，不能和 MySQL outbox 组成一个本地事务，因此仍采用即时广播。
+当前使用 Spring 内置简单 Broker，适合单实例阶段；多实例部署时可以替换为 RabbitMQ STOMP
+Broker Relay，outbox 投递状态机和业务侧发布接口可以保持不变。
 
 ## 后续微服务拆分方向
 

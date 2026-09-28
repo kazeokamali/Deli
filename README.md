@@ -25,6 +25,7 @@
 - 订单分页筛选、用户数据隔离、购物车行锁与订单/支付单乐观锁
 - Redis 持久化店铺营业状态，关店时阻止创建订单
 - 用户催单、订单状态事件和带 JWT 鉴权的 STOMP/WebSocket 实时通知
+- 事务型 Outbox、提交后即时投递、指数退避重试、死信重放和多实例竞争认领
 - Actuator 健康检查和 OpenAPI/Swagger UI
 - H2 + MockMvc 集成测试、真实 WebSocket 端到端测试
 - Testcontainers + MySQL 8.0 并发测试，验证幂等下单和 InnoDB 锁语义
@@ -157,6 +158,10 @@ POST   /api/admin/orders/{id}/complete
 
 GET    /api/admin/store/status
 PUT    /api/admin/store/status
+
+GET    /api/admin/notifications/outbox/stats
+GET    /api/admin/notifications/outbox?status=DEAD&limit=50
+POST   /api/admin/notifications/outbox/{id}/replay
 ```
 
 需要 `USER` 角色的 Bearer JWT：
@@ -211,7 +216,8 @@ Authorization: Bearer <accessToken>
 
 客户端不能向 `/app/**` 主动发送业务消息，所有状态改变仍通过经过参数校验、角色校验和
 事务控制的 REST 接口完成。订单通知由事务提交后事件触发，数据库回滚时不会发送误导性的
-实时消息。
+实时消息。订单事件和业务状态写入同一个 MySQL 事务；发送失败会指数退避重试，超过上限
+进入 `DEAD`，管理员可以查看并重放。通知携带稳定 `eventId`，客户端应以此去重。
 
 Swagger UI：`http://localhost:8080/swagger-ui.html`
 

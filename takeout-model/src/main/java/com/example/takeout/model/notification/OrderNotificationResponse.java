@@ -5,6 +5,7 @@ import com.example.takeout.model.order.PaymentStatus;
 import java.time.Instant;
 
 public record OrderNotificationResponse(
+        String eventId,
         OrderNotificationType type,
         long orderId,
         String orderNumber,

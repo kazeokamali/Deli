@@ -36,6 +36,16 @@ app:
     timeout-scheduler-enabled: false
     timeout-scan-delay: PT1M
     timeout-initial-delay: PT1M
+  notification:
+    outbox:
+      scheduler-enabled: false
+      batch-size: 50
+      max-attempts: 3
+      lock-timeout: PT1M
+      initial-retry-delay: PT0.1S
+      max-retry-delay: PT1S
+      poll-delay: PT5S
+      scheduler-initial-delay: PT5S
 
 logging:
   level:

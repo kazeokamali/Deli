@@ -55,6 +55,16 @@ app:
     timeout-scheduler-enabled: ${ORDER_TIMEOUT_SCHEDULER_ENABLED:true}
     timeout-scan-delay: ${ORDER_TIMEOUT_SCAN_DELAY:PT1M}
     timeout-initial-delay: ${ORDER_TIMEOUT_INITIAL_DELAY:PT1M}
+  notification:
+    outbox:
+      scheduler-enabled: ${OUTBOX_SCHEDULER_ENABLED:true}
+      batch-size: ${OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${OUTBOX_MAX_ATTEMPTS:8}
+      lock-timeout: ${OUTBOX_LOCK_TIMEOUT:PT1M}
+      initial-retry-delay: ${OUTBOX_INITIAL_RETRY_DELAY:PT1S}
+      max-retry-delay: ${OUTBOX_MAX_RETRY_DELAY:PT5M}
+      poll-delay: ${OUTBOX_POLL_DELAY:PT5S}
+      scheduler-initial-delay: ${OUTBOX_SCHEDULER_INITIAL_DELAY:PT5S}
 
 management:
   endpoints:

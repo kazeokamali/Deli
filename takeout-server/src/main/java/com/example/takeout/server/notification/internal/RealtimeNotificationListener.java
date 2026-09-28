@@ -1,15 +1,13 @@
 package com.example.takeout.server.notification.internal;
 
 import com.example.takeout.server.notification.OrderNotificationAudience;
-import com.example.takeout.server.notification.OrderNotificationEvent;
 import com.example.takeout.server.notification.StoreStatusChangedEvent;
+import com.example.takeout.model.notification.OrderNotificationResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 public class RealtimeNotificationListener {
@@ -26,29 +24,20 @@ public class RealtimeNotificationListener {
         this.messagingTemplate = messagingTemplate;
     }
 
-    @TransactionalEventListener(
-            phase = TransactionPhase.AFTER_COMMIT,
-            fallbackExecution = true
-    )
-    public void onOrderNotification(OrderNotificationEvent event) {
-        try {
-            if (event.audience() == OrderNotificationAudience.ADMIN
-                    || event.audience() == OrderNotificationAudience.BOTH) {
-                messagingTemplate.convertAndSend(ADMIN_ORDER_TOPIC, event.notification());
-            }
-            if (event.audience() == OrderNotificationAudience.USER
-                    || event.audience() == OrderNotificationAudience.BOTH) {
-                messagingTemplate.convertAndSendToUser(
-                        USER_DESTINATION_PREFIX + event.notification().userId(),
-                        USER_ORDER_QUEUE,
-                        event.notification()
-                );
-            }
-        } catch (RuntimeException exception) {
-            log.error(
-                    "Failed to deliver order notification for order {}",
-                    event.notification().orderNumber(),
-                    exception
+    public void sendOrderNotification(
+            OrderNotificationAudience audience,
+            OrderNotificationResponse notification
+    ) {
+        if (audience == OrderNotificationAudience.ADMIN
+                || audience == OrderNotificationAudience.BOTH) {
+            messagingTemplate.convertAndSend(ADMIN_ORDER_TOPIC, notification);
+        }
+        if (audience == OrderNotificationAudience.USER
+                || audience == OrderNotificationAudience.BOTH) {
+            messagingTemplate.convertAndSendToUser(
+                    USER_DESTINATION_PREFIX + notification.userId(),
+                    USER_ORDER_QUEUE,
+                    notification
             );
         }
     }
